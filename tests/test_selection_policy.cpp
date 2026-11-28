@@ -193,9 +193,9 @@ TEST_CASE("selection: the upstream FJ switch removes the entry", "[selection]") 
 TEST_CASE("selection: FJ's patience option scales with the pool like its effort", "[selection]") {
     // Both of FJ's options are per worker (#111): the gate is `patience * N`
     // before the quarter-of-total clamp, and the clamp binds at both widths.
-    // 0.2 is chosen so the scaling is visible: unscaled, four workers would
-    // give `0.2 * 2^20 = 209715`, under the clamp, and a test that forgot the
-    // `* workers` would still pass.
+    // 0.2 is chosen so the scaling is visible: without the `* workers`, four
+    // workers would give `0.2 * 2^20 = 209715`, which is under the clamp and
+    // so would not reach 347812 - deleting the scaling fails this test.
     HighsOptions options{};
     options.mip_heuristic_fj_patience = 0.2;
     const std::vector<Job> plan1 = FixedPolicy{}.plan(options, kTestNnz, 1);
@@ -203,9 +203,9 @@ TEST_CASE("selection: FJ's patience option scales with the pool like its effort"
     const Job& one = require_job(plan1, "fj");
     const Job& four = require_job(plan4, "fj");
     REQUIRE(one.budget.total == 347812);
-    REQUIRE(one.budget.stale == 86953);  // 0.5 * 2^20, clamped to total / 4
+    REQUIRE(one.budget.stale == 86953);  // min(0.2 * 2^20, 347812 / 4)
     REQUIRE(four.budget.total == 4 * 347812);
-    REQUIRE(four.budget.stale == 347812);  // 0.5 * 4 * 2^20 > total / 4
+    REQUIRE(four.budget.stale == 347812);  // min(0.2 * 4 * 2^20, total / 4)
     REQUIRE(four.budget.worker_stale == 347812 / 4);
 }
 
@@ -216,16 +216,26 @@ TEST_CASE("selection: restart and FJ's flags ride on the job's budget", "[select
     HighsOptions options;
     options.mip_heuristic_fj_restart = static_cast<HighsInt>(RestartPoint::kHybrid);
     options.mip_heuristic_fj_personas = true;
-    options.mip_heuristic_fj_exchange = false;  // opposite, so a pointer swap shows
+    options.mip_heuristic_fj_exchange = false;
     options.mip_heuristic_local_mip_restart = static_cast<HighsInt>(RestartPoint::kBest);
     options.mip_heuristic_local_mip_restart_weights = true;
     const std::vector<Job> plan = FixedPolicy{}.plan(options, kTestNnz, kTestWorkers);
     const Job& fj = require_job(plan, "fj");
     REQUIRE(fj.budget.restart == RestartPoint::kHybrid);
     REQUIRE(fj.budget.fj_personas);
-    REQUIRE(!fj.budget.fj_exchange);
     const Job& local_mip = require_job(plan, "local_mip");
     REQUIRE(local_mip.budget.restart == RestartPoint::kBest);
     REQUIRE(local_mip.budget.randomize_restart_weights);
     REQUIRE(!local_mip.budget.fj_personas);
+
+    // `fj_exchange` needs its own plan: both flags default to false, so a
+    // `REQUIRE(!...)` on either one passes even when the field is never
+    // written.  Each is asserted true from an options struct where only it
+    // is set.
+    HighsOptions exchange_only;
+    exchange_only.mip_heuristic_fj_exchange = true;
+    exchange_only.mip_heuristic_fj_personas = false;
+    const std::vector<Job> plan2 = FixedPolicy{}.plan(exchange_only, kTestNnz, kTestWorkers);
+    REQUIRE(require_job(plan2, "fj").budget.fj_exchange);
+    REQUIRE(!require_job(plan2, "fj").budget.fj_personas);
 }
