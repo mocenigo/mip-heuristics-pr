@@ -54,6 +54,13 @@ const Job* find_job(const std::vector<Job>& plan, const std::string& name) {
     return nullptr;
 }
 
+// A `plan` entry that must be there: the tests below dereference these, and a
+// missing entry has to fail an assertion rather than reach a nullptr.
+const Job& require_job(const std::vector<Job>& plan, const std::string& name) {
+    REQUIRE(find_job(plan, name) != nullptr);
+    return *find_job(plan, name);
+}
+
 }  // namespace
 
 TEST_CASE("selection: the fixed plan is the enabled chain in table order", "[selection]") {
@@ -81,6 +88,11 @@ TEST_CASE("selection: the fixed plan is the enabled chain in table order", "[sel
     options.mip_heuristic_fpr_effort = 0.0;
     options.mip_heuristic_ruin_effort = 0.0;
     REQUIRE(FixedPolicy{}.plan(options, kTestNnz, kTestWorkers).empty());
+    // (d) and the exact call `run_sequential` makes for that test: with
+    // `nnz = 0` and one worker.  Membership reads options only, so a plan
+    // that is empty at the real size must be empty here too — this is the
+    // assertion that pins the invariant the early return relies on.
+    REQUIRE(FixedPolicy{}.plan(options, 0, 1).empty());
 }
 
 TEST_CASE("selection: budgets are the pre-refactor arithmetic", "[selection]") {
@@ -123,7 +135,7 @@ TEST_CASE("selection: budgets are the pre-refactor arithmetic", "[selection]") {
     REQUIRE(plan_names(ruin_plan) == std::vector<std::string>{"fpr", "ruin"});
     const Job* ruin = find_job(ruin_plan, "ruin");
     REQUIRE(ruin != nullptr);
-    REQUIRE(find_job(ruin_plan, "fpr")->budget.total == 3314548);
+    REQUIRE(require_job(ruin_plan, "fpr").budget.total == 3314548);
     REQUIRE(ruin->budget.total == 524288);        // 0.5 * 2^20
     REQUIRE(ruin->budget.per_worker == 131072);   // total / 4
     REQUIRE(ruin->budget.attempt_cap == 13107);   // total / 40
@@ -140,19 +152,22 @@ TEST_CASE("selection: FJ's option sizes one worker, the others the dispatch", "[
     const std::vector<Job> four = FixedPolicy{}.plan(HighsOptions{}, kTestNnz, 4);
     const std::vector<Job> eight = FixedPolicy{}.plan(HighsOptions{}, kTestNnz, 8);
 
-    REQUIRE(find_job(one, "fj")->budget.total == 347812);
-    REQUIRE(find_job(four, "fj")->budget.total == 4 * 347812);
-    REQUIRE(find_job(eight, "fj")->budget.total == 8 * 347812);
+    const Job& fj1 = require_job(one, "fj");
+    const Job& fj4 = require_job(four, "fj");
+    const Job& fj8 = require_job(eight, "fj");
+    REQUIRE(fj1.budget.total == 347812);
+    REQUIRE(fj4.budget.total == 4 * 347812);
+    REQUIRE(fj8.budget.total == 8 * 347812);
     // ... and one worker's allowance never depends on the pool.
-    REQUIRE(find_job(one, "fj")->budget.per_worker == 347812);
-    REQUIRE(find_job(four, "fj")->budget.per_worker == 347812);
-    REQUIRE(find_job(eight, "fj")->budget.per_worker == 347812);
+    REQUIRE(fj1.budget.per_worker == 347812);
+    REQUIRE(fj4.budget.per_worker == 347812);
+    REQUIRE(fj8.budget.per_worker == 347812);
 
     // FPR: same dispatch total at every width, divided across the workers.
-    REQUIRE(find_job(one, "fpr")->budget.total == 3314548);
-    REQUIRE(find_job(four, "fpr")->budget.total == 3314548);
-    REQUIRE(find_job(eight, "fpr")->budget.total == 3314548);
-    REQUIRE(find_job(eight, "fpr")->budget.per_worker == 3314548 / 8);
+    REQUIRE(require_job(one, "fpr").budget.total == 3314548);
+    REQUIRE(require_job(four, "fpr").budget.total == 3314548);
+    REQUIRE(require_job(eight, "fpr").budget.total == 3314548);
+    REQUIRE(require_job(eight, "fpr").budget.per_worker == 3314548 / 8);
 }
 
 TEST_CASE("selection: the upstream FJ switch removes the entry", "[selection]") {
@@ -164,4 +179,41 @@ TEST_CASE("selection: the upstream FJ switch removes the entry", "[selection]") 
     REQUIRE(options.mip_heuristic_fj_effort > 0.0);
     REQUIRE(plan_names(FixedPolicy{}.plan(options, kTestNnz, kTestWorkers)) ==
             std::vector<std::string>{"fpr", "local_mip"});
+}
+
+TEST_CASE("selection: FJ's patience option scales with the pool like its effort", "[selection]") {
+    // Both of FJ's options are per worker (#111): the gate is `patience * N`
+    // before the quarter-of-total clamp.  At 0.5 with four workers the clamp
+    // binds (`total / 4`); at one worker it does not.
+    HighsOptions options{};
+    options.mip_heuristic_fj_patience = 0.5;
+    const std::vector<Job> plan1 = FixedPolicy{}.plan(options, kTestNnz, 1);
+    const std::vector<Job> plan4 = FixedPolicy{}.plan(options, kTestNnz, 4);
+    const Job& one = require_job(plan1, "fj");
+    const Job& four = require_job(plan4, "fj");
+    REQUIRE(one.budget.total == 347812);
+    REQUIRE(one.budget.stale == 86953);  // 0.5 * 2^20, clamped to total / 4
+    REQUIRE(four.budget.total == 4 * 347812);
+    REQUIRE(four.budget.stale == 347812);  // 0.5 * 4 * 2^20 > total / 4
+    REQUIRE(four.budget.worker_stale == 347812 / 4);
+}
+
+TEST_CASE("selection: restart and FJ's flags ride on the job's budget", "[selection]") {
+    // Swapping the four `if (h.x != nullptr)` blocks in `job_budget` for the
+    // wrong pointer leaves the plan looking right and the budget silently
+    // default, which is what these assert.
+    HighsOptions options;
+    options.mip_heuristic_fj_restart = static_cast<HighsInt>(RestartPoint::kHybrid);
+    options.mip_heuristic_fj_personas = true;
+    options.mip_heuristic_fj_exchange = true;
+    options.mip_heuristic_local_mip_restart_weights = true;
+    const std::vector<Job> plan = FixedPolicy{}.plan(options, kTestNnz, kTestWorkers);
+    const Job& fj = require_job(plan, "fj");
+    REQUIRE(fj.budget.restart == RestartPoint::kHybrid);
+    REQUIRE(fj.budget.fj_personas);
+    REQUIRE(fj.budget.fj_exchange);
+    const Job& local_mip = require_job(plan, "local_mip");
+    REQUIRE(local_mip.budget.restart == RestartPoint::kDefault);
+    REQUIRE(local_mip.budget.randomize_restart_weights);
+    REQUIRE(!local_mip.budget.fj_personas);
 }

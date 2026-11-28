@@ -95,7 +95,8 @@ struct Job {
 // options alone.  It is passed rather than read from a `ProblemView`
 // because the caller that only wants to know whether *anything* is enabled
 // has no view yet — see the early return in `run_sequential`, which must
-// stay ahead of the CSC build.
+// stay ahead of the CSC build.  `workers` must be at least 1: `make_budget`
+// divides per worker, so 0 has no meaning here and is the caller's bug.
 std::vector<Job> plan_fixed(const HighsOptions& options, std::size_t nnz, std::size_t workers);
 
 // The only place that knows about ordering.  `plan` is a pure function of

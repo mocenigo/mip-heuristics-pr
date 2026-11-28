@@ -1779,7 +1779,8 @@ by the worker count.
 
 ### These options do not mean the same thing at every worker count
 
-- **File**: `src/selection_policy.cpp` (`kChain`, `budget_is_per_worker`, `make_budget`, `heuristic_effort_budget`, `patience_threshold`)
+- **File**: `src/selection_policy.cpp` (`kChain`, `budget_is_per_worker`, `job_budget`); `src/heuristic_common.h`
+  (`make_budget`, `heuristic_effort_budget`, `patience_threshold`)
 
 A tuned parameter vector is only valid at the worker count `N` it was
 tuned at. Two distinct things vary with `N`, and they must not be
