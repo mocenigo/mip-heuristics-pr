@@ -70,8 +70,9 @@ TEST_CASE("selection: the fixed plan is the enabled chain in table order", "[sel
     // zeroed by their effort defaults.
     const std::vector<Job> defaults = FixedPolicy{}.plan(options, kTestNnz, kTestWorkers);
     REQUIRE(plan_names(defaults) == std::vector<std::string>{"fj", "fpr", "local_mip"});
+    const auto expected_workers = static_cast<HighsInt>(kTestWorkers);
     for (const Job& job : defaults) {
-        REQUIRE(job.workers == static_cast<HighsInt>(kTestWorkers));
+        REQUIRE(job.workers == expected_workers);
     }
 
     // (b) two entries on, and they keep chain order rather than an
@@ -165,8 +166,8 @@ TEST_CASE("selection: FJ's option sizes one worker, the others the dispatch", "[
     const Job& fj4 = require_job(four, "fj");
     const Job& fj8 = require_job(eight, "fj");
     REQUIRE(fj1.budget.total == 347812);
-    REQUIRE(fj4.budget.total == 4 * 347812);
-    REQUIRE(fj8.budget.total == 8 * 347812);
+    REQUIRE(fj4.budget.total == kTestWorkers * 347812);
+    REQUIRE(fj8.budget.total == 2 * kTestWorkers * 347812);
     // ... and one worker's allowance never depends on the pool.
     REQUIRE(fj1.budget.per_worker == 347812);
     REQUIRE(fj4.budget.per_worker == 347812);
@@ -204,7 +205,7 @@ TEST_CASE("selection: FJ's patience option scales with the pool like its effort"
     const Job& four = require_job(plan4, "fj");
     REQUIRE(one.budget.total == 347812);
     REQUIRE(one.budget.stale == 86953);  // min(0.2 * 2^20, 347812 / 4)
-    REQUIRE(four.budget.total == 4 * 347812);
+    REQUIRE(four.budget.total == kTestWorkers * 347812);
     REQUIRE(four.budget.stale == 347812);  // min(0.2 * 4 * 2^20, total / 4)
     REQUIRE(four.budget.worker_stale == 347812 / 4);
 }

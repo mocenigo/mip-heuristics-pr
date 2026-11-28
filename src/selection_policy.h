@@ -97,7 +97,8 @@ struct Job {
 // has no view yet — see the early return in `run_sequential`, which must
 // stay ahead of the CSC build.  `workers` must be at least 1: `make_budget`
 // divides per worker, so 0 has no meaning here and is the caller's bug.
-std::vector<Job> plan_fixed(const HighsOptions& options, std::size_t nnz, std::size_t workers);
+[[nodiscard]] std::vector<Job> plan_fixed(const HighsOptions& options, std::size_t nnz,
+                                          std::size_t workers);
 
 // The only place that knows about ordering.  `plan` is a pure function of
 // the options, the model size and the worker count: no solver state, no
@@ -107,14 +108,14 @@ std::vector<Job> plan_fixed(const HighsOptions& options, std::size_t nnz, std::s
 class SelectionPolicy {
 public:
     virtual ~SelectionPolicy() = default;
-    virtual std::vector<Job> plan(const HighsOptions& options, std::size_t nnz,
-                                  std::size_t workers) const = 0;
+    [[nodiscard]] virtual std::vector<Job> plan(const HighsOptions& options, std::size_t nnz,
+                                                std::size_t workers) const = 0;
 };
 
 // Today's policy: chain order, today's arithmetic.
 struct FixedPolicy : SelectionPolicy {
-    std::vector<Job> plan(const HighsOptions& options, std::size_t nnz,
-                          std::size_t workers) const override;
+    [[nodiscard]] std::vector<Job> plan(const HighsOptions& options, std::size_t nnz,
+                                        std::size_t workers) const override;
 };
 
 }  // namespace heuristics::selection
