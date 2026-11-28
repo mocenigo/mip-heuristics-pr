@@ -17,3 +17,6 @@ Highs.log
 # one there; a real search points it at the results tree with
 # RUN_TARGET_RUN_DIR.
 bench/target-runs/
+
+# macOS
+.DS_Store
