@@ -1425,7 +1425,7 @@ itself is driven by a tracked target runner rather than by config names.
 
 ### `mip_heuristic_fj_effort` — FeasibilityJump budget
 
-- **File**: `src/mode_dispatch.cpp` (`kChain`)
+- **File**: `src/selection_policy.cpp` (`kChain`)
 - **Default**: `0.3317` (selected, #107's `B'-mix-cheapest`, held-out validated; #113's per-heuristic measurement of `0.5665` is the previous default and is retained in `bench/ablation_effort/`; was `2.84` from the
   2026-08-27 run, whose FJ knee rested on 1 finished dispatch of 220 before
   #163 — see `bench/ablation_effort/README.md`)
@@ -1458,7 +1458,7 @@ itself is driven by a tracked target runner rather than by config names.
 
 ### `mip_heuristic_fpr_effort` — FPR budget
 
-- **File**: `src/mode_dispatch.cpp` (`kChain`)
+- **File**: `src/selection_policy.cpp` (`kChain`)
 - **Default**: `3.161` (selected, #107's `B'-mix-cheapest`, held-out validated; #113's per-heuristic measurement of `12.2559` is the previous default and is retained in `bench/ablation_effort/`)
 - **Meaning**: Whole-dispatch budget for the presolve FPR chain, divided
   across the workers by `make_budget`. The default is `0.30 x 2.99/10.15`
@@ -1470,7 +1470,7 @@ itself is driven by a tracked target runner rather than by config names.
 
 ### `mip_heuristic_local_mip_effort` — LocalMIP budget
 
-- **File**: `src/mode_dispatch.cpp` (`kChain`)
+- **File**: `src/selection_policy.cpp` (`kChain`)
 - **Default**: `3.2865` (selected, #107's `B'-mix-cheapest`, held-out validated; #113's per-heuristic measurement of `13.9607` is the previous default and is retained in `bench/ablation_effort/`; was `29.232`,
   halved once #162 stopped LocalMIP overrunning its wall-clock limit)
 - **Meaning**: Whole-dispatch budget for LocalMIP. The default is
@@ -1485,7 +1485,7 @@ itself is driven by a tracked target runner rather than by config names.
 
 ### `mip_heuristic_scylla_effort` — Scylla budget
 
-- **File**: `src/mode_dispatch.cpp` (`kChain`)
+- **File**: `src/selection_policy.cpp` (`kChain`)
 - **Default**: `0.0` — **Scylla ships disabled** (#107: zero accepted incumbents in ~380 runs while dispatching on every solve, and absent from all 14 search survivors). #113's per-heuristic measurement was `3.068`; was `1.136`, tripled
   once #152 stopped Scylla retiring at half its limit)
 - **Meaning**: Whole-dispatch budget for Scylla. The default is
@@ -1500,7 +1500,7 @@ itself is driven by a tracked target runner rather than by config names.
 
 ### `mip_heuristic_recombine_effort` — recombination budget
 
-- **File**: `src/mode_dispatch.cpp` (`kChain`)
+- **File**: `src/selection_policy.cpp` (`kChain`)
 - **Default**: `0.0` — ships off until #230 measures it.
 - **Meaning**: Whole-dispatch budget for recombination, the last chain entry
   (#229). Its effort sums two units, FPR's coefficient accesses in the
@@ -1517,7 +1517,7 @@ itself is driven by a tracked target runner rather than by config names.
 
 ### `mip_heuristic_ruin_effort` — ruin-and-repair LNS budget
 
-- **File**: `src/mode_dispatch.cpp` (`kChain`)
+- **File**: `src/selection_policy.cpp` (`kChain`)
 - **Default**: `0.0` — ships off until its A/B against the chain without it
   is measured (#207).
 - **Meaning**: Whole-dispatch budget for the ruin-and-repair LNS, the last
@@ -1779,7 +1779,7 @@ by the worker count.
 
 ### These options do not mean the same thing at every worker count
 
-- **File**: `src/mode_dispatch.cpp` (`kChain`, `budget_is_per_worker`, `make_budget`, `heuristic_effort_budget`, `patience_threshold`)
+- **File**: `src/selection_policy.cpp` (`kChain`, `budget_is_per_worker`, `make_budget`, `heuristic_effort_budget`, `patience_threshold`)
 
 A tuned parameter vector is only valid at the worker count `N` it was
 tuned at. Two distinct things vary with `N`, and they must not be
@@ -2078,7 +2078,7 @@ effort-gap distribution).
 
 ### `mip_heuristic_fj_patience` — FeasibilityJump patience
 
-- **File**: `src/mode_dispatch.cpp` (`kChain`)
+- **File**: `src/selection_policy.cpp` (`kChain`)
 - **Default**: `0.0` — **no gate** (searched, #107; 13 of 19 survivors
   wanted FJ ungated). `0` is returned ahead of the clamp and means the gate
   is not armed at all, not "give up at once". #113's derived value was
@@ -2125,7 +2125,7 @@ effort-gap distribution).
 
 ### `mip_heuristic_fpr_patience` — FPR patience
 
-- **File**: `src/mode_dispatch.cpp` (`kChain`)
+- **File**: `src/selection_policy.cpp` (`kChain`)
 - **Default**: `0.3372` (searched, #107's `B'-mix-cheapest`, held-out
   validated). **The only one of the four that is a live, unclamped gate**:
   `0.3372 / 3.161 = 0.107x` its effort, well below the `0.25 x` ceiling, so
@@ -2151,7 +2151,7 @@ effort-gap distribution).
 
 ### `mip_heuristic_local_mip_patience` — LocalMIP patience
 
-- **File**: `src/mode_dispatch.cpp` (`kChain`)
+- **File**: `src/selection_policy.cpp` (`kChain`)
 - **Default**: `3.1943` (searched, #107). It sampled *above* its own clamp
   (`0.972 x` its effort), so `patience_threshold` applies
   `effort / 4` = `0.8216` — the loosest live gate, and a known degeneracy of
@@ -2218,7 +2218,7 @@ effort-gap distribution).
 
 ### `mip_heuristic_scylla_patience` — Scylla patience
 
-- **File**: `src/mode_dispatch.cpp` (`kChain`)
+- **File**: `src/selection_policy.cpp` (`kChain`)
 - **Default**: `0.0` — Scylla ships disabled (`mip_heuristic_scylla_effort`
   is also `0`), so its gate is moot (#107). #113's derived value was `0.767`
   — the clamp, `0.25 x` effort, against a raw p95 wait of `18.96`; before
@@ -2247,7 +2247,7 @@ effort-gap distribution).
 
 ### `mip_heuristic_recombine_patience` — recombination patience
 
-- **File**: `src/mode_dispatch.cpp` (`kChain`)
+- **File**: `src/selection_policy.cpp` (`kChain`)
 - **Default**: `0.0` — no gate; the heuristic itself ships off.
 - **Meaning**: Effort without an incumbent improvement, as a multiple of
   `nnz << 10`, **whole dispatch**: the "no improvement within a work budget"
@@ -2263,7 +2263,7 @@ effort-gap distribution).
 
 ### `mip_heuristic_ruin_patience` — ruin-and-repair patience
 
-- **File**: `src/mode_dispatch.cpp` (`kChain`)
+- **File**: `src/selection_policy.cpp` (`kChain`)
 - **Default**: `0.0` — no gate; the heuristic itself ships off.
 - **Meaning**: FJ step units without an incumbent improvement, as a
   multiple of `nnz << 10`, **whole dispatch**. One attempt is one repair of
